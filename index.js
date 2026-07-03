@@ -682,20 +682,43 @@ function Physics (mcData, world) {
     return waterBlocks
   }
 
-  function isInWaterApplyCurrent (world, bb, vel) {
+  function isInWaterApplyCurrent (world, bb, vel, feetY) {
     const acceleration = new Vec3(0, 0, 0)
     const waterBlocks = getWaterInBB(world, bb)
     const isInWater = waterBlocks.length > 0
+    let height = 0
+    let count = 0
     for (const block of waterBlocks) {
+      const surfaceY = block.position.y + 1 - getLiquidHeightPcent(block)
+      if (surfaceY < feetY) continue
+      const above = surfaceY - feetY
+      if (above > height) height = above
       const flow = getFlow(world, block)
-      acceleration.add(flow)
+      if (height < 0.4) {
+        acceleration.x += flow.x * height
+        acceleration.y += flow.y * height
+        acceleration.z += flow.z * height
+      } else {
+        acceleration.x += flow.x
+        acceleration.y += flow.y
+        acceleration.z += flow.z
+      }
+      count++
     }
 
-    const len = acceleration.norm()
-    if (len > 0) {
-      vel.x += acceleration.x / len * 0.014
-      vel.y += acceleration.y / len * 0.014
-      vel.z += acceleration.z / len * 0.014
+    if (count > 0 && (acceleration.x * acceleration.x + acceleration.y * acceleration.y + acceleration.z * acceleration.z) >= 1e-5) {
+      let cx = acceleration.x / count * 0.014
+      let cy = acceleration.y / count * 0.014
+      let cz = acceleration.z / count * 0.014
+      const len = Math.sqrt(cx * cx + cy * cy + cz * cz)
+      if (len > 0 && Math.abs(vel.x) < 0.003 && Math.abs(vel.z) < 0.003 && len < 0.0045000000000000005) {
+        cx = cx / len * 0.0045000000000000005
+        cy = cy / len * 0.0045000000000000005
+        cz = cz / len * 0.0045000000000000005
+      }
+      vel.x += cx
+      vel.y += cy
+      vel.z += cz
     }
     return isInWater
   }
@@ -707,7 +730,7 @@ function Physics (mcData, world) {
     const waterBB = getPlayerBB(pos).contract(0.001, 0.401, 0.001)
     const lavaBB = getPlayerBB(pos).contract(0.1, 0.4, 0.1)
 
-    entity.isInWater = isInWaterApplyCurrent(world, waterBB, vel)
+    entity.isInWater = isInWaterApplyCurrent(world, waterBB, vel, pos.y)
     entity.isInLava = isMaterialInBB(world, lavaBB, lavaIds)
 
     // Reset velocity component if it falls under the threshold
